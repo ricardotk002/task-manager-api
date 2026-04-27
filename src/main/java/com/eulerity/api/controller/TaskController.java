@@ -1,6 +1,8 @@
 package com.eulerity.api.controller;
 
+import com.eulerity.api.model.BreakdownResponse;
 import com.eulerity.api.model.Task;
+import com.eulerity.api.service.AIService;
 import com.eulerity.api.service.TaskService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -13,9 +15,11 @@ import java.util.List;
 public class TaskController {
 
     private final TaskService taskService;
+    private final AIService aiService;
 
-    public TaskController(TaskService taskService) {
+    public TaskController(TaskService taskService, AIService aiService) {
         this.taskService = taskService;
+        this.aiService = aiService;
     }
 
     @PostMapping
@@ -43,5 +47,10 @@ public class TaskController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteTask(@PathVariable Long id) {
         taskService.deleteTask(id);
+    }
+
+    @PostMapping("/{id}/breakdown")
+    public BreakdownResponse breakdown(@PathVariable Long id) {
+        return aiService.breakdown(taskService.getTaskById(id));
     }
 }

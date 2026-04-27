@@ -54,6 +54,24 @@
     .badge-DONE      { background:#dcfce7; color:#166534; }
 
     #empty { text-align: center; padding: 2rem; color: #9ca3af; }
+
+    .btn-ai {
+      padding: .3rem .7rem; background: #7c3aed; color: #fff;
+      border: none; border-radius: 5px; font-size: .8rem;
+      cursor: pointer; font-weight: 600; white-space: nowrap;
+    }
+    .btn-ai:hover { background: #6d28d9; }
+    .btn-ai:disabled { background: #c4b5fd; cursor: default; }
+
+    .subtask-row td {
+      background: #faf5ff; padding: .5rem .9rem .5rem 2.5rem;
+      border-bottom: 1px solid #ede9fe;
+    }
+    .subtask-list { list-style: none; padding: 0; margin: 0; }
+    .subtask-list li { margin-bottom: .4rem; }
+    .subtask-list li strong { display: block; font-size: .88rem; color: #5b21b6; }
+    .subtask-list li span { font-size: .82rem; color: #555; }
+    .subtask-error { color: #dc2626; font-size: .85rem; }
   </style>
 </head>
 <body>
@@ -103,7 +121,7 @@
     <thead>
       <tr>
         <th>#</th><th>Title</th><th>Description</th>
-        <th>Due Date</th><th>Priority</th><th>Status</th>
+        <th>Due Date</th><th>Priority</th><th>Status</th><th></th>
       </tr>
     </thead>
     <tbody id="task-body"></tbody>
@@ -127,6 +145,7 @@
     empty.style.display = 'none';
     tasks.forEach(t => {
       const tr = document.createElement('tr');
+      tr.dataset.id = t.id;
       tr.innerHTML = `
         <td>${t.id}</td>
         <td>${esc(t.title)}</td>
@@ -134,6 +153,7 @@
         <td>${t.dueDate || ''}</td>
         <td><span class="badge badge-${t.priority || ''}">${t.priority || ''}</span></td>
         <td><span class="badge badge-${t.status}">${fmt(t.status)}</span></td>
+        <td><button class="btn-ai" onclick="breakdown(${t.id}, this)">Break down</button></td>
       `;
       tbody.appendChild(tr);
     });
@@ -166,6 +186,52 @@
     }
     setTimeout(() => { msg.textContent = ''; }, 3000);
   });
+
+  async function breakdown(taskId, btn) {
+    btn.disabled = true;
+    btn.textContent = '…';
+
+    const existingRow = document.getElementById('subtasks-' + taskId);
+    if (existingRow) existingRow.remove();
+
+    const taskRow = btn.closest('tr');
+    const colSpan = taskRow.children.length;
+    const detailRow = document.createElement('tr');
+    detailRow.id = 'subtasks-' + taskId;
+    detailRow.className = 'subtask-row';
+    const td = document.createElement('td');
+    td.colSpan = colSpan;
+    td.textContent = 'Generating subtasks…';
+    detailRow.appendChild(td);
+    taskRow.insertAdjacentElement('afterend', detailRow);
+
+    try {
+      const res = await fetch(`/tasks/${taskId}/breakdown`, { method: 'POST' });
+      if (!res.ok) {
+        td.innerHTML = `<span class="subtask-error">Error: ${res.status} ${res.statusText}</span>`;
+      } else {
+        const data = await res.json();
+        if (!data.subtasks || data.subtasks.length === 0) {
+          td.textContent = 'No subtasks suggested.';
+        } else {
+          const ul = document.createElement('ul');
+          ul.className = 'subtask-list';
+          data.subtasks.forEach(s => {
+            const li = document.createElement('li');
+            li.innerHTML = `<strong>${esc(s.title)}</strong><span>${esc(s.description || '')}</span>`;
+            ul.appendChild(li);
+          });
+          td.textContent = '';
+          td.appendChild(ul);
+        }
+      }
+    } catch (err) {
+      td.innerHTML = `<span class="subtask-error">${esc(err.message)}</span>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Break down';
+    }
+  }
 
   function esc(s) {
     return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
