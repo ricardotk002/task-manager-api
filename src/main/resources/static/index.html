@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Manager</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f4f6f9; color: #333; padding: 2rem; }
+    h1 { margin-bottom: 1.5rem; font-size: 1.75rem; }
+    h2 { margin-bottom: 1rem; font-size: 1.2rem; }
+
+    .card {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+      padding: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    form { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+    form .full { grid-column: 1 / -1; }
+    label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .25rem; }
+    input, select, textarea {
+      width: 100%; padding: .5rem .75rem; border: 1px solid #d1d5db;
+      border-radius: 6px; font-size: .95rem;
+    }
+    textarea { resize: vertical; min-height: 64px; }
+    button[type=submit] {
+      grid-column: 1 / -1; padding: .6rem 1.25rem; background: #2563eb;
+      color: #fff; border: none; border-radius: 6px; font-size: 1rem;
+      cursor: pointer; font-weight: 600;
+    }
+    button[type=submit]:hover { background: #1d4ed8; }
+
+    #message { grid-column: 1 / -1; font-size: .9rem; padding: .5rem 0; }
+    #message.success { color: #16a34a; }
+    #message.error   { color: #dc2626; }
+
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { padding: .6rem .9rem; text-align: left; border-bottom: 1px solid #e5e7eb; }
+    th { background: #f9fafb; font-weight: 600; }
+    tr:hover td { background: #f0f4ff; }
+
+    .badge {
+      display: inline-block; padding: .2rem .55rem; border-radius: 12px;
+      font-size: .78rem; font-weight: 600;
+    }
+    .badge-LOW    { background:#dbeafe; color:#1d4ed8; }
+    .badge-MEDIUM { background:#fef9c3; color:#92400e; }
+    .badge-HIGH   { background:#fee2e2; color:#991b1b; }
+    .badge-TODO      { background:#f3f4f6; color:#374151; }
+    .badge-IN_PROGRESS { background:#ede9fe; color:#5b21b6; }
+    .badge-DONE      { background:#dcfce7; color:#166534; }
+
+    #empty { text-align: center; padding: 2rem; color: #9ca3af; }
+  </style>
+</head>
+<body>
+
+<h1>Task Manager</h1>
+
+<div class="card">
+  <h2>Create New Task</h2>
+  <form id="task-form">
+    <div class="full">
+      <label for="title">Title *</label>
+      <input id="title" name="title" type="text" required placeholder="Task title" />
+    </div>
+    <div class="full">
+      <label for="description">Description</label>
+      <textarea id="description" name="description" placeholder="Optional description"></textarea>
+    </div>
+    <div>
+      <label for="dueDate">Due Date</label>
+      <input id="dueDate" name="dueDate" type="date" />
+    </div>
+    <div>
+      <label for="priority">Priority</label>
+      <select id="priority" name="priority">
+        <option value="">— select —</option>
+        <option value="LOW">Low</option>
+        <option value="MEDIUM">Medium</option>
+        <option value="HIGH">High</option>
+      </select>
+    </div>
+    <div>
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="TODO">To Do</option>
+        <option value="IN_PROGRESS">In Progress</option>
+        <option value="DONE">Done</option>
+      </select>
+    </div>
+    <div id="message" class="full"></div>
+    <button type="submit">Add Task</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>All Tasks</h2>
+  <table id="task-table">
+    <thead>
+      <tr>
+        <th>#</th><th>Title</th><th>Description</th>
+        <th>Due Date</th><th>Priority</th><th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="task-body"></tbody>
+  </table>
+  <div id="empty" style="display:none">No tasks yet. Create one above!</div>
+</div>
+
+<script>
+  const API = '/tasks';
+
+  async function loadTasks() {
+    const res = await fetch(API);
+    const tasks = await res.json();
+    const tbody = document.getElementById('task-body');
+    const empty = document.getElementById('empty');
+    tbody.innerHTML = '';
+    if (tasks.length === 0) {
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    tasks.forEach(t => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${t.id}</td>
+        <td>${esc(t.title)}</td>
+        <td>${esc(t.description || '')}</td>
+        <td>${t.dueDate || ''}</td>
+        <td><span class="badge badge-${t.priority || ''}">${t.priority || ''}</span></td>
+        <td><span class="badge badge-${t.status}">${fmt(t.status)}</span></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('task-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = document.getElementById('message');
+    const body = {
+      title:       document.getElementById('title').value.trim(),
+      description: document.getElementById('description').value.trim() || null,
+      dueDate:     document.getElementById('dueDate').value || null,
+      priority:    document.getElementById('priority').value || null,
+      status:      document.getElementById('status').value,
+    };
+    const res = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      msg.textContent = 'Task created!';
+      msg.className = 'full success';
+      e.target.reset();
+      await loadTasks();
+    } else {
+      const err = await res.json();
+      msg.textContent = JSON.stringify(err);
+      msg.className = 'full error';
+    }
+    setTimeout(() => { msg.textContent = ''; }, 3000);
+  });
+
+  function esc(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+  function fmt(s) {
+    return s.replace(/_/g, ' ');
+  }
+
+  loadTasks();
+</script>
+</body>
+</html>
